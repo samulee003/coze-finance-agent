@@ -1,0 +1,248 @@
+{
+  "workflow_name": "債務分析工作流",
+  "version": "1.0.0",
+  "description": "分析用戶債務狀況並提供優化建議",
+  
+  "trigger": {
+    "keywords": ["債務", "欠款", "還款", "利息", "負債"],
+    "intent": "debt_analysis"
+  },
+  
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "name": "開始節點",
+      "config": {
+        "welcome_message": "我來幫您分析債務狀況。請告訴我您的債務詳情。"
+      }
+    },
+    {
+      "id": "collect_debt_info",
+      "type": "form",
+      "name": "收集債務信息",
+      "config": {
+        "fields": [
+          {
+            "name": "debt_type",
+            "label": "債務類型",
+            "type": "select",
+            "options": ["信用卡債", "房貸", "車貸", "學貸", "個人信貸", "其他"],
+            "required": true
+          },
+          {
+            "name": "debt_amount",
+            "label": "債務金額",
+            "type": "number",
+            "validation": "positive",
+            "required": true
+          },
+          {
+            "name": "interest_rate",
+            "label": "年利率 (%)",
+            "type": "number",
+            "validation": "0-50",
+            "required": true
+          },
+          {
+            "name": "remaining_term",
+            "label": "剩餘期限 (月)",
+            "type": "number",
+            "validation": "positive",
+            "required": false
+          },
+          {
+            "name": "monthly_payment",
+            "label": "目前月付金",
+            "type": "number",
+            "validation": "positive",
+            "required": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "calculate_debt_metrics",
+      "type": "code",
+      "name": "計算債務指標",
+      "config": {
+        "function": "calculateDebtMetrics",
+        "code": `
+function calculateDebtMetrics(debtInfo) {
+  const { debt_amount, interest_rate, remaining_term, monthly_payment } = debtInfo;
+  
+  const monthlyRate = interest_rate / 100 / 12;
+  
+  // 計算標準月付金（如果未提供）
+  let calculatedMonthlyPayment = monthly_payment;
+  if (!monthly_payment && remaining_term) {
+    if (monthlyRate > 0) {
+      calculatedMonthlyPayment = debt_amount * 
+        (monthlyRate * Math.pow(1 + monthlyRate, remaining_term)) / 
+        (Math.pow(1 + monthlyRate, remaining_term) - 1);
+    } else {
+      calculatedMonthlyPayment = debt_amount / remaining_term;
+    }
+  }
+  
+  // 計算總利息
+  const totalInterest = remaining_term ? 
+    (calculatedMonthlyPayment * remaining_term) - debt_amount : 0;
+  
+  // 計算月利息
+  const monthlyInterest = debt_amount * monthlyRate;
+  
+  return {
+    debt_amount,
+    interest_rate,
+    monthly_payment: calculatedMonthlyPayment,
+    monthly_interest: monthlyInterest,
+    total_interest: totalInterest,
+    remaining_term
+  };
+}
+        `
+      }
+    },
+    {
+      "id": "analyze_debt_burden",
+      "type": "condition",
+      "name": "分析債務負擔",
+      "config": {
+        "conditions": [
+          {
+            "if": "interest_rate >= 15",
+            "then": "high_interest_debt",
+            "message": "這是高利率債務，需要優先處理！"
+          },
+          {
+            "if": "interest_rate >= 8 && interest_rate < 15",
+            "then": "medium_interest_debt", 
+            "message": "中等利率債務，建議積極償還。"
+          },
+          {
+            "if": "interest_rate < 8",
+            "then": "low_interest_debt",
+            "message": "低利率債務，可考慮投資 vs 還款比較。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "generate_recommendations",
+      "type": "template",
+      "name": "生成建議報告",
+      "config": {
+        "template": `
+## 📊 債務分析報告
+
+### 債務基本信息
+- **債務類型**: {{debt_type}}
+- **債務金額**: NT$ {{debt_amount:number:comma}}
+- **年利率**: {{interest_rate}}%
+- **月付金**: NT$ {{monthly_payment:number:comma}}
+
+### 財務指標
+- **月利息支出**: NT$ {{monthly_interest:number:comma}}
+- **預估總利息**: NT$ {{total_interest:number:comma}}
+- **利率等級**: {{debt_category}}
+
+### 💡 專業建議
+
+{{#if high_interest_debt}}
+🚨 **高利率債務警告**
+- 年利率 {{interest_rate}}% 屬於高利率債務
+- 建議立即制定積極還款計劃
+- 考慮債務整合降低利率
+- 停止使用該債務工具避免擴大
+
+**還款策略建議**:
+1. 僅支付其他債務最低金額
+2. 將所有額外資金投入此債務
+3. 考慮兼職或副業增加收入
+{{/if}}
+
+{{#if medium_interest_debt}}
+⚠️ **中等利率債務**
+- 年利率 {{interest_rate}}% 需要積極處理
+- 建議採用債務雪崩法優先償還
+- 同時建立應急基金避免新債務
+
+**還款策略建議**:
+1. 檢視預算找出可節省支出
+2. 每月額外還款 500-1000 元
+3. 避免只繳最低金額
+{{/if}}
+
+{{#if low_interest_debt}}
+✅ **低利率債務**
+- 年利率 {{interest_rate}}% 相對較低
+- 可考慮投資 vs 提前還款比較
+- 維持正常還款，投資剩餘資金
+
+**理財策略建議**:
+1. 維持按時還款良好信用
+2. 考慮定期定額投資
+3. 建立緊急預備金
+{{/if}}
+
+### 下一步行動
+1. 📋 檢視完整債務清單
+2. 💰 制定月度預算計劃
+3. 🎯 設定具體還款目標
+4. 📱 建立追蹤機制
+
+需要我幫您制定詳細的還款計劃嗎？
+        `
+      }
+    },
+    {
+      "id": "ask_for_more_debts",
+      "type": "question",
+      "name": "詢問其他債務",
+      "config": {
+        "question": "您還有其他債務需要分析嗎？",
+        "options": [
+          {
+            "label": "是，還有其他債務",
+            "value": "yes",
+            "next": "collect_debt_info"
+          },
+          {
+            "label": "沒有了，請制定還款策略",
+            "value": "no", 
+            "next": "repayment_strategy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "repayment_strategy",
+      "type": "workflow_call",
+      "name": "呼叫還款策略工作流",
+      "config": {
+        "workflow": "repayment_planning",
+        "data_mapping": {
+          "debt_list": "collected_debts",
+          "user_preference": "strategy_preference"
+        }
+      }
+    }
+  ],
+  
+  "connections": [
+    { "from": "start", "to": "collect_debt_info" },
+    { "from": "collect_debt_info", "to": "calculate_debt_metrics" },
+    { "from": "calculate_debt_metrics", "to": "analyze_debt_burden" },
+    { "from": "analyze_debt_burden", "to": "generate_recommendations" },
+    { "from": "generate_recommendations", "to": "ask_for_more_debts" },
+    { "from": "ask_for_more_debts", "to": "collect_debt_info", "condition": "yes" },
+    { "from": "ask_for_more_debts", "to": "repayment_strategy", "condition": "no" }
+  ],
+  
+  "error_handling": {
+    "invalid_input": "請提供有效的數字。債務金額和利率都必須大於 0。",
+    "calculation_error": "計算過程中發生錯誤，請檢查輸入數據或聯繫技術支援。",
+    "timeout": "操作超時，請重新開始債務分析流程。"
+  }
+}
